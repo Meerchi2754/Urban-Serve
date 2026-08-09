@@ -182,19 +182,6 @@ export default function LoginPage() {
               </Link>
             </p>
           </div>
-
-          {/* Quick Login (Development) */}
-          <div className="mt-6 pt-6 border-t border-gray-200 dark:border-[#2A2D3A]">
-            <p className="text-xs text-gray-500 dark:text-[#A1A1AA] text-center mb-3">Quick Login (Dev)</p>
-            <div className="flex gap-2">
-              <button
-                onClick={() => setFormData({ email: 'admin@urbanserve.com', password: 'admin123' })}
-                className="flex-1 text-xs py-2 px-3 bg-gray-50 dark:bg-[#0E0F12] border border-gray-200 dark:border-[#2A2D3A] rounded text-gray-500 dark:text-[#A1A1AA] hover:text-gray-900 dark:hover:text-[#F5F5F7] hover:border-[#FF6A3D] transition-colors"
-              >
-                Admin
-              </button>
-            </div>
-          </div>
         </div>
       </div>
     </div>
