@@ -1,0 +1,541 @@
+// UrbanServe Database Schema
+// Service Booking Platform with Role-Based Access
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  schemas   = ["public"]   
+}
+
+// ============================================
+// USER MANAGEMENT
+// ============================================
+
+model User {
+  id            Int       @id @default(autoincrement())
+  email         String    @unique
+  name          String
+  passwordHash  String
+  role          Role      @default(CONSUMER)
+  phoneNumber   String?
+  city          String?
+  profilePhoto  String?   // Profile photo URL for all users
+  isActive      Boolean   @default(true)
+  isVerified    Boolean   @default(false)
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  lastLogin     DateTime?
+
+  // Relations
+  provider         Provider?
+  consumerBookings Booking[]        @relation("ConsumerBookings")
+  qualityAudits    QualityAudit[]
+  loyaltyWallet    LoyaltyWallet?
+  disputes         Dispute[]
+  contactMessages  ContactMessage[]
+  notifications    Notification[]
+
+  @@index([email])
+  @@index([role])
+  @@map("users")
+  @@schema("public")
+}
+
+enum Role {
+  CONSUMER
+  PROVIDER
+  SUB_ADMIN
+  ADMIN
+
+  @@schema("public")
+}
+
+// ============================================
+// PROVIDER MANAGEMENT
+// ============================================
+
+model Provider {
+  id                     Int         @id @default(autoincrement())
+  userId                 Int         @unique
+  bio                    String?
+  profilePhoto           String?
+  skillLevel             SkillLevel  @default(BRONZE)
+  totalServices          Int         @default(0)
+  commissionRate         Float       @default(15.0)
+  confidenceScore        Float       @default(0.0)
+  expertise              String[]
+  serviceAreas           String[]
+  maxDistance            Int?        // in km
+  bankAccountNumber      String?
+  bankIfscCode           String?
+  bankAccountHolderName  String?
+  bankName               String?
+  createdAt              DateTime    @default(now())
+  updatedAt              DateTime    @updatedAt
+
+  // Relations
+  user             User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+  services         Service[]
+  bookings         Booking[]           @relation("ProviderBookings")
+  achievements     Achievement[]
+  withdrawalRequests WithdrawalRequest[]
+  flaggedStatus    FlaggedProvider?
+
+  @@index([userId])
+  @@index([skillLevel])
+  @@map("providers")
+  @@schema("public")
+}
+
+enum SkillLevel {
+  BRONZE
+  SILVER
+  GOLD
+  PLATINUM
+  DIAMOND
+
+  @@schema("public")
+}
+
+// ============================================
+// SERVICE MANAGEMENT
+// ============================================
+
+model Category {
+  id        Int       @id @default(autoincrement())
+  name      String    @unique
+  slug      String    @unique
+  icon      String?
+  isActive      Boolean   @default(true)
+  createdAt DateTime  @default(now())
+
+ services  Service[]
+  questions CategoryQuestion[]
+
+  @@map("categories")
+  @@schema("public")
+}
+
+model Service {
+  id              Int            @id @default(autoincrement())
+  providerId      Int
+  categoryId      Int
+  title           String
+  description     String
+  basePrice       Float
+  pricingNote     String?
+  images          String[]
+  tags            String[]
+  isActive        Boolean        @default(true)
+  isApproved      Boolean        @default(false)
+  approvalStatus  ApprovalStatus @default(PENDING)
+  rejectionReason String?
+  availability    Json?          // Store day-wise availability
+  minBookingHours Int            @default(24)
+  createdAt       DateTime       @default(now())
+  updatedAt       DateTime       @updatedAt
+
+  // Relations
+  provider Provider  @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  category Category  @relation(fields: [categoryId], references: [id])
+  bookings Booking[]
+
+  @@index([providerId])
+  @@index([categoryId])
+  @@index([isActive, isApproved])
+  @@map("services")
+  @@schema("public")
+}
+
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  CHANGES_REQUESTED
+
+  @@schema("public")
+}
+
+model CategoryQuestion {
+  id          Int                    @id @default(autoincrement())
+  categoryId  Int
+  step        QuestionStep
+  type        QuestionType
+  question    String
+  order       Int                    @default(0)
+  isActive    Boolean                @default(true)
+  createdAt   DateTime               @default(now())
+  updatedAt   DateTime               @updatedAt
+
+  // Relations
+  category    Category               @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+  options     QuestionOption[]
+
+  @@unique([categoryId, step])
+  @@index([categoryId])
+  @@map("category_questions")
+  @@schema("public")
+}
+
+model QuestionOption {
+  id          Int              @id @default(autoincrement())
+  questionId  Int
+  optionId    String           // e.g., 'small', 'medium', 'large'
+  label       String
+  description String?
+  icon        String?
+  order       Int              @default(0)
+  createdAt   DateTime         @default(now())
+
+  // Relations
+  question    CategoryQuestion @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@index([questionId])
+  @@map("question_options")
+  @@schema("public")
+}
+
+enum QuestionStep {
+  SPACE
+  REQUIREMENTS
+  HISTORY
+  OUTCOME
+
+  @@schema("public")
+}
+
+enum QuestionType {
+  SINGLE_CHOICE
+  MULTI_CHOICE
+  TEXT
+
+  @@schema("public")
+}
+
+// ============================================
+// BOOKING MANAGEMENT
+// ============================================
+
+model Booking {
+  id              Int           @id @default(autoincrement())
+  consumerId      Int
+  serviceId       Int
+  providerId      Int
+  status          BookingStatus @default(PENDING)
+  scheduledDate   DateTime
+  scheduledTime   String
+  totalAmount           Float
+  loyaltyDiscountAmount Float         @default(0)    // Discount from redeemed loyalty points (platform-funded)
+  finalPayableAmount    Float?                        // Amount consumer actually pays (totalAmount - loyaltyDiscountAmount)
+  smartBriefData  Json          // Store all 5 steps of Smart Brief
+  paymentStatus   PaymentStatus @default(PENDING)
+  paymentId       String?
+  razorpayOrderId String?
+  loyaltyPointsUsed Int         @default(0)
+  cancellationReason String?
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  // Relations
+  consumer      User          @relation("ConsumerBookings", fields: [consumerId], references: [id])
+  service       Service       @relation(fields: [serviceId], references: [id])
+  provider      Provider      @relation("ProviderBookings", fields: [providerId], references: [id])
+  qualityAudit  QualityAudit?
+  dispute       Dispute?
+  loyaltyTransaction LoyaltyTransaction?
+
+  @@index([consumerId])
+  @@index([providerId])
+  @@index([serviceId])
+  @@index([status])
+  @@index([scheduledDate])
+  @@map("bookings")
+  @@schema("public")
+}
+
+enum BookingStatus {
+  PENDING
+  APPROVED
+  ACCEPTED
+  REJECTED
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+  DISPUTED
+
+  @@schema("public")
+}
+
+enum PaymentStatus {
+  PENDING
+  APPROVED
+  CANCELLED
+  PAID
+  FAILED
+  REFUNDED
+  PARTIALLY_REFUNDED
+
+  @@schema("public")
+}
+
+// ============================================
+// QUALITY AUDIT SYSTEM
+// ============================================
+
+model QualityAudit {
+  id              Int           @id @default(autoincrement())
+  bookingId       Int           @unique
+  userId          Int
+  cleanliness     Int           // 1-5
+  timeliness      Int           // 1-5
+  professionalism Int           // 1-5
+  completeness    Int           // 1-5
+  overallRating   Int           // 1-5
+  averageScore    Float         // Calculated average
+  verdict         AuditVerdict
+  review          String?
+  photos          String[]
+  issueReported   Boolean       @default(false)
+  issueType       String?
+  issueDescription String?
+  issuePhotos     String[]
+  createdAt       DateTime      @default(now())
+
+  // Relations
+  booking Booking @relation(fields: [bookingId], references: [id])
+  user    User    @relation(fields: [userId], references: [id])
+
+  @@index([bookingId])
+  @@index([verdict])
+  @@map("quality_audits")
+  @@schema("public")
+}
+
+enum AuditVerdict {
+  EXCELLENT      // 90-100%
+  GOOD           // 70-89%
+  ACCEPTABLE     // 50-69%
+  NEEDS_IMPROVEMENT // Below 50%
+
+  @@schema("public")
+}
+
+// ============================================
+// LOYALTY & REWARDS
+// ============================================
+
+model LoyaltyWallet {
+  id            Int      @id @default(autoincrement())
+  consumerId    Int      @unique
+  pointsBalance Int      @default(0)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  // Relations
+  consumer     User                 @relation(fields: [consumerId], references: [id], onDelete: Cascade)
+  transactions LoyaltyTransaction[]
+
+  @@map("loyalty_wallets")
+  @@schema("public")
+}
+
+model LoyaltyTransaction {
+  id        Int                   @id @default(autoincrement())
+  walletId  Int
+  bookingId Int?                  @unique
+  points    Int
+  type      LoyaltyTransactionType
+  createdAt DateTime              @default(now())
+
+  // Relations
+  wallet  LoyaltyWallet @relation(fields: [walletId], references: [id], onDelete: Cascade)
+  booking Booking?      @relation(fields: [bookingId], references: [id])
+
+  @@index([walletId])
+  @@map("loyalty_transactions")
+  @@schema("public")
+}
+
+enum LoyaltyTransactionType {
+  EARN
+  REDEEM
+  REGAIN
+  @@schema("public")
+}
+
+// ============================================
+// ACHIEVEMENTS
+// ============================================
+
+model Achievement {LoyaltyTransactionType
+  id         Int              @id @default(autoincrement())
+  providerId Int
+  type       AchievementType
+  earnedAt   DateTime         @default(now())
+
+  // Relations
+  provider Provider @relation(fields: [providerId], references: [id], onDelete: Cascade)
+
+  @@index([providerId])
+  @@map("achievements")
+  @@schema("public")
+}
+
+enum AchievementType {
+  FIRST_SERVICE
+  TEN_SERVICES
+  FIFTY_SERVICES
+  FIVE_STAR_STREAK
+  ZERO_CANCELLATIONS
+
+  @@schema("public")
+}
+
+// ============================================
+// FINANCIAL MANAGEMENT
+// ============================================
+
+model WithdrawalRequest {
+  id          Int              @id @default(autoincrement())
+  providerId  Int
+  amount      Float
+  status      WithdrawalStatus @default(PENDING)
+  requestedAt DateTime         @default(now())
+  processedAt DateTime?
+  notes       String?
+
+  // Relations
+  provider Provider @relation(fields: [providerId], references: [id], onDelete: Cascade)
+
+  @@index([providerId])
+  @@index([status])
+  @@map("withdrawal_requests")
+  @@schema("public")
+}
+
+enum WithdrawalStatus {
+  PENDING
+  APPROVED
+  PROCESSING
+  COMPLETED
+  REJECTED
+
+  @@schema("public")
+}
+
+// ============================================
+// DISPUTE MANAGEMENT
+// ============================================
+
+model Dispute {
+  id          Int           @id @default(autoincrement())
+  bookingId   Int           @unique
+  raisedBy    Int
+  reason      String
+  description String?
+  status      DisputeStatus @default(OPEN)
+  resolution  String?
+  resolvedBy  Int?
+  resolvedAt  DateTime?
+  createdAt   DateTime      @default(now())
+
+  // Relations
+  booking Booking @relation(fields: [bookingId], references: [id])
+  user    User    @relation(fields: [raisedBy], references: [id])
+
+  @@index([bookingId])
+  @@index([status])
+  @@map("disputes")
+  @@schema("public")
+}
+
+enum DisputeStatus {
+  OPEN
+  UNDER_REVIEW
+  RESOLVED
+  DISMISSED
+
+  @@schema("public")
+}
+
+// ============================================
+// CONTACT & SUPPORT
+// ============================================
+
+model ContactMessage {
+  id        Int                  @id @default(autoincrement())
+  name      String
+  email     String
+  subject   String?
+  message   String
+  userId    Int?
+  status    ContactMessageStatus @default(NEW)
+  reply     String?
+  repliedAt DateTime?
+  createdAt DateTime             @default(now())
+
+  // Relations
+  user User? @relation(fields: [userId], references: [id])
+
+  @@index([status])
+  @@map("contact_messages")
+  @@schema("public")
+}
+
+enum ContactMessageStatus {
+  NEW
+  IN_PROGRESS
+  RESOLVED
+
+  @@schema("public")
+}
+
+// ============================================
+// ADMIN CONFIGURATION
+// ============================================
+
+model CommissionConfig {
+  id             Int        @id @default(autoincrement())
+  skillLevel     SkillLevel @unique
+  commissionRate Float
+  updatedAt      DateTime   @updatedAt
+
+  @@map("commission_configs")
+  @@schema("public")
+}
+
+model FlaggedProvider {
+  id                      Int      @id @default(autoincrement())
+  providerId              Int      @unique
+  needsImprovementCount   Int      @default(0)
+  status                  String   @default("UNDER_REVIEW") // UNDER_REVIEW, RESOLVED
+  flaggedAt               DateTime @default(now())
+  resolvedAt              DateTime?
+
+  // Relations
+  provider Provider @relation(fields: [providerId], references: [id], onDelete: Cascade)
+
+  @@map("flagged_providers")
+  @@schema("public")
+}
+
+// ============================================
+// NOTIFICATION SYSTEM
+// ============================================
+model Notification {
+  id        String   @id @default(uuid())
+  userId    Int      @map("user_id")
+  message   String
+  type      String   @default("info")
+  isRead    Boolean  @default(false) @map("is_read")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user      User     @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@map("notifications")
+  @@schema("public")        // ← add this
+}
