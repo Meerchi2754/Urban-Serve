@@ -19,7 +19,7 @@ export const initSocket = (httpServer: HttpServer): Server => {
     pingInterval: 25000,
   });
 
-  io.use((socket: Socket, next) => {
+  io.use((socket: Socket, next: (err?: Error) => void) => {
     const token =
       socket.handshake.auth?.token ||
       socket.handshake.headers?.authorization?.split(' ')[1];

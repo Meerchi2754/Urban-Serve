@@ -11,7 +11,7 @@ export const createNotification = async (data: {
 }) => {
   const notification = await prisma.notification.create({
     data: {
-      user_id: data.userId,
+      userId: data.userId,
       message: data.message,
       type: data.type || 'info',
     },
@@ -22,8 +22,8 @@ export const createNotification = async (data: {
     id: notification.id,
     message: notification.message,
     type: notification.type,
-    isRead: notification.is_read,
-    createdAt: notification.created_at,
+    isRead: notification.isRead,
+    createdAt: notification.createdAt,
   });
 
   return notification;
@@ -34,8 +34,8 @@ export const createNotification = async (data: {
  */
 export const getUserNotifications = async (userId: number) => {
   return prisma.notification.findMany({
-    where: { user_id: userId },
-    orderBy: { created_at: 'desc' },
+    where: { userId: userId },
+    orderBy: { createdAt: 'desc' },
     take: 50,
   });
 };
@@ -45,8 +45,8 @@ export const getUserNotifications = async (userId: number) => {
  */
 export const markNotificationRead = async (notificationId: string, userId: number) => {
   return prisma.notification.updateMany({
-    where: { id: notificationId, user_id: userId },
-    data: { is_read: true },
+    where: { id: notificationId, userId: userId },
+    data: { isRead: true },
   });
 };
 
@@ -55,8 +55,8 @@ export const markNotificationRead = async (notificationId: string, userId: numbe
  */
 export const markAllNotificationsRead = async (userId: number) => {
   return prisma.notification.updateMany({
-    where: { user_id: userId, is_read: false },
-    data: { is_read: true },
+    where: { userId: userId, isRead: false },
+    data: { isRead: true },
   });
 };
 
@@ -65,6 +65,6 @@ export const markAllNotificationsRead = async (userId: number) => {
  */
 export const getUnreadCount = async (userId: number) => {
   return prisma.notification.count({
-    where: { user_id: userId, is_read: false },
+    where: { userId: userId, isRead: false },
   });
 };

@@ -4,7 +4,7 @@ import "dotenv/config";
 export default defineConfig({
   schema: "prisma/schema.prisma",
   datasource: {
-    url: env("DIRECT_URL"), // CLI uses direct connection
+    url: env("DIRECT_URL") || env("DATABASE_URL"), // CLI uses direct connection for migrations
   },
   migrations: {
     path: "prisma/migrations",

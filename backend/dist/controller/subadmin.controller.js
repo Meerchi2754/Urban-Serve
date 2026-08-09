@@ -42,7 +42,7 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
     });
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.addCategoryWithQuestions = void 0;
+exports.deleteCategoryQuestion = exports.updateCategoryQuestion = exports.addQuestionToCategory = exports.addCategoryWithQuestions = void 0;
 const subadminService = __importStar(require("../services/subadmin.services"));
 const addCategoryWithQuestions = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
     var _a;
@@ -92,4 +92,166 @@ const addCategoryWithQuestions = (req, res) => __awaiter(void 0, void 0, void 0,
     }
 });
 exports.addCategoryWithQuestions = addCategoryWithQuestions;
+const addQuestionToCategory = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    try {
+        const categoryId = Array.isArray(req.params.categoryId) ? req.params.categoryId[0] : req.params.categoryId;
+        const { step, type, question, options } = req.body;
+        // Validation
+        if (!categoryId || isNaN(parseInt(categoryId))) {
+            return res.status(400).json({
+                success: false,
+                message: 'Valid category ID is required',
+            });
+        }
+        if (!step || !type || !question) {
+            return res.status(400).json({
+                success: false,
+                message: 'Step, type, and question are required',
+            });
+        }
+        // Validate step
+        const validSteps = ['SPACE', 'REQUIREMENTS', 'HISTORY', 'OUTCOME'];
+        if (!validSteps.includes(step)) {
+            return res.status(400).json({
+                success: false,
+                message: 'Step must be one of: SPACE, REQUIREMENTS, HISTORY, OUTCOME',
+            });
+        }
+        // Validate type
+        const validTypes = ['SINGLE_CHOICE', 'MULTI_CHOICE', 'TEXT'];
+        if (!validTypes.includes(type)) {
+            return res.status(400).json({
+                success: false,
+                message: 'Type must be one of: SINGLE_CHOICE, MULTI_CHOICE, TEXT',
+            });
+        }
+        // Validate options for choice types
+        if ((type === 'SINGLE_CHOICE' || type === 'MULTI_CHOICE') && (!options || !Array.isArray(options) || options.length === 0)) {
+            return res.status(400).json({
+                success: false,
+                message: 'Options are required for SINGLE_CHOICE and MULTI_CHOICE question types',
+            });
+        }
+        const result = yield subadminService.addQuestionToCategory(parseInt(categoryId), {
+            step: step,
+            type: type,
+            question: question.trim(),
+            options: options || [],
+        });
+        res.status(201).json({
+            success: true,
+            message: 'Question added successfully',
+            data: result,
+        });
+    }
+    catch (error) {
+        const statusCode = error.message === 'Category not found' ? 404 :
+            error.message.includes('already exists') ? 409 : 500;
+        res.status(statusCode).json({
+            success: false,
+            message: error.message || 'Failed to add question to category',
+        });
+    }
+});
+exports.addQuestionToCategory = addQuestionToCategory;
+const updateCategoryQuestion = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    try {
+        const categoryId = Array.isArray(req.params.categoryId) ? req.params.categoryId[0] : req.params.categoryId;
+        const step = Array.isArray(req.params.step) ? req.params.step[0] : req.params.step;
+        const { type, question, options } = req.body;
+        // Validation
+        if (!categoryId || isNaN(parseInt(categoryId))) {
+            return res.status(400).json({
+                success: false,
+                message: 'Valid category ID is required',
+            });
+        }
+        if (!step) {
+            return res.status(400).json({
+                success: false,
+                message: 'Step is required',
+            });
+        }
+        // Validate step
+        const validSteps = ['SPACE', 'REQUIREMENTS', 'HISTORY', 'OUTCOME'];
+        if (!validSteps.includes(step.toUpperCase())) {
+            return res.status(400).json({
+                success: false,
+                message: 'Step must be one of: SPACE, REQUIREMENTS, HISTORY, OUTCOME',
+            });
+        }
+        if (!type || !question) {
+            return res.status(400).json({
+                success: false,
+                message: 'Type and question are required',
+            });
+        }
+        // Validate type
+        const validTypes = ['SINGLE_CHOICE', 'MULTI_CHOICE', 'TEXT'];
+        if (!validTypes.includes(type)) {
+            return res.status(400).json({
+                success: false,
+                message: 'Type must be one of: SINGLE_CHOICE, MULTI_CHOICE, TEXT',
+            });
+        }
+        const result = yield subadminService.updateCategoryQuestion(parseInt(categoryId), step.toUpperCase(), {
+            type: type,
+            question: question.trim(),
+            options: options || [],
+        });
+        res.status(200).json({
+            success: true,
+            message: 'Question updated successfully',
+            data: result,
+        });
+    }
+    catch (error) {
+        const statusCode = error.message.includes('not found') ? 404 : 500;
+        res.status(statusCode).json({
+            success: false,
+            message: error.message || 'Failed to update question',
+        });
+    }
+});
+exports.updateCategoryQuestion = updateCategoryQuestion;
+const deleteCategoryQuestion = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    try {
+        const categoryId = Array.isArray(req.params.categoryId) ? req.params.categoryId[0] : req.params.categoryId;
+        const step = Array.isArray(req.params.step) ? req.params.step[0] : req.params.step;
+        // Validation
+        if (!categoryId || isNaN(parseInt(categoryId))) {
+            return res.status(400).json({
+                success: false,
+                message: 'Valid category ID is required',
+            });
+        }
+        if (!step) {
+            return res.status(400).json({
+                success: false,
+                message: 'Step is required',
+            });
+        }
+        // Validate step
+        const validSteps = ['SPACE', 'REQUIREMENTS', 'HISTORY', 'OUTCOME'];
+        if (!validSteps.includes(step.toUpperCase())) {
+            return res.status(400).json({
+                success: false,
+                message: 'Step must be one of: SPACE, REQUIREMENTS, HISTORY, OUTCOME',
+            });
+        }
+        yield subadminService.deleteCategoryQuestion(parseInt(categoryId), step.toUpperCase());
+        res.status(200).json({
+            success: true,
+            message: 'Question deleted successfully',
+        });
+    }
+    catch (error) {
+        const statusCode = error.message.includes('not found') ? 404 : 500;
+        res.status(statusCode).json({
+            success: false,
+            message: error.message || 'Failed to delete question',
+        });
+    }
+});
+exports.deleteCategoryQuestion = deleteCategoryQuestion;
 //# sourceMappingURL=subadmin.controller.js.map

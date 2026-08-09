@@ -6,6 +6,7 @@ const adapter_pg_1 = require("@prisma/adapter-pg");
 // Create pg Pool
 const pool = new pg_1.Pool({
     connectionString: process.env.DATABASE_URL,
+    ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : false,
 });
 // Pass pool to adapter
 const adapter = new adapter_pg_1.PrismaPg(pool);

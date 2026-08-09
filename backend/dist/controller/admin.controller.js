@@ -552,14 +552,14 @@ exports.getDisputes = getDisputes;
 /**
  * Resolve dispute
  * POST /api/v1/admin/disputes/:id/resolve
- * @access Private (ADMIN)
+ * @access Private (ADMIN, SUB_ADMIN)
  */
 const resolveDisputeController = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
     try {
-        if (!req.user || req.user.role !== 'ADMIN') {
+        if (!req.user || !['ADMIN', 'SUB_ADMIN'].includes(req.user.role)) {
             res.status(403).json({
                 success: false,
-                message: 'Access denied. Admin role required.',
+                message: 'Access denied. Admin or Sub-Admin role required.',
             });
             return;
         }
@@ -794,7 +794,7 @@ const getCommissionUI = (req, res) => __awaiter(void 0, void 0, void 0, function
     <head>
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>Commission Management - UrbanServe Admin</title>
+        <title>Commission Management - Urban Rozgar Admin</title>
         <style>
             * {
                 margin: 0;
