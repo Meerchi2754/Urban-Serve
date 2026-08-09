@@ -23,7 +23,7 @@ export const useAnimationSequence = ({
 
     if (itemCount === 0) return;
 
-    const timeouts: NodeJS.Timeout[] = [];
+    const timeouts: ReturnType<typeof setTimeout>[] = [];
 
     // Stagger the appearance of items
     for (let i = 0; i < itemCount; i++) {

@@ -42,7 +42,7 @@ var __awaiter = (this && this.__awaiter) || function (thisArg, _arguments, P, ge
     });
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.getCategoryQuestions = exports.createCategory = exports.getCategoryById = exports.getAllCategories = void 0;
+exports.deleteCategory = exports.getCategoryQuestions = exports.createCategory = exports.getCategoryById = exports.getAllCategories = void 0;
 const categoryService = __importStar(require("../services/category.services"));
 const getAllCategories = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
     try {
@@ -146,4 +146,29 @@ const getCategoryQuestions = (req, res) => __awaiter(void 0, void 0, void 0, fun
     }
 });
 exports.getCategoryQuestions = getCategoryQuestions;
+const deleteCategory = (req, res) => __awaiter(void 0, void 0, void 0, function* () {
+    try {
+        const { id } = req.params;
+        if (!id || Array.isArray(id)) {
+            return res.status(400).json({
+                success: false,
+                message: 'Valid Category ID is required',
+            });
+        }
+        const result = yield categoryService.deleteCategory(parseInt(id));
+        res.status(200).json({
+            success: true,
+            message: result.message,
+        });
+    }
+    catch (error) {
+        const statusCode = error.message === 'Category not found' ? 404 :
+            error.message.includes('Cannot delete') ? 400 : 500;
+        res.status(statusCode).json({
+            success: false,
+            message: error.message || 'Failed to delete category',
+        });
+    }
+});
+exports.deleteCategory = deleteCategory;
 //# sourceMappingURL=category.controller.js.map

@@ -42,7 +42,7 @@ router.use('/v1/subadmin', subadmin_routes_1.default);
 router.get('/health', (req, res) => {
     res.status(200).json({
         success: true,
-        message: 'UrbanRozgar API is running',
+        message: 'Urban Rozgar API is running',
         timestamp: new Date().toISOString(),
     });
 });

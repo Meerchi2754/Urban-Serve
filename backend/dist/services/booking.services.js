@@ -12,7 +12,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.getRecentBookings = exports.getUpcomingBookings = exports.rejectBookingRequest = exports.acceptBookingRequest = exports.cancelBooking = exports.getBookingById = exports.getBusySlots = exports.applyLoyaltyToBooking = exports.createBooking = void 0;
+exports.getRecentBookings = exports.cancelBookingByProvider = exports.getUpcomingBookings = exports.rejectBookingRequest = exports.acceptBookingRequest = exports.cancelBooking = exports.getBookingById = exports.getBusySlots = exports.applyLoyaltyToBooking = exports.createBooking = void 0;
 const prisma_1 = __importDefault(require("../config/prisma"));
 const email_util_1 = require("../utils/email.util");
 /**
@@ -87,76 +87,54 @@ const createBooking = (bookingData) => __awaiter(void 0, void 0, void 0, functio
         finalPayableAmount = Math.round((totalAmount - loyaltyDiscountAmount) * 100) / 100;
         walletId = wallet.id;
     }
-    // --- Create booking + deduct points in a single transaction ---
-    const booking = yield prisma_1.default.$transaction((tx) => __awaiter(void 0, void 0, void 0, function* () {
-        // Create the booking record
-        const newBooking = yield tx.booking.create({
-            data: {
-                consumerId: bookingData.consumerId,
-                serviceId: bookingData.serviceId,
-                providerId: service.providerId,
-                scheduledDate: bookingData.scheduledDate,
-                scheduledTime: bookingData.scheduledTime,
-                totalAmount,
-                loyaltyDiscountAmount,
-                finalPayableAmount,
-                loyaltyPointsUsed: loyaltyPointsToRedeem,
-                smartBriefData: bookingData.smartBriefData,
-                status: 'PENDING',
-                paymentStatus: 'PENDING',
+    // --- Create booking (no loyalty points deduction yet) ---
+    const booking = yield prisma_1.default.booking.create({
+        data: {
+            consumerId: bookingData.consumerId,
+            serviceId: bookingData.serviceId,
+            providerId: service.providerId,
+            scheduledDate: bookingData.scheduledDate,
+            scheduledTime: bookingData.scheduledTime,
+            totalAmount,
+            loyaltyDiscountAmount,
+            finalPayableAmount,
+            loyaltyPointsUsed: loyaltyPointsToRedeem,
+            smartBriefData: bookingData.smartBriefData,
+            status: 'PENDING',
+            paymentStatus: 'PENDING',
+        },
+        include: {
+            consumer: {
+                select: {
+                    name: true,
+                    email: true,
+                },
             },
-            include: {
-                consumer: {
-                    select: {
-                        name: true,
-                        email: true,
-                    },
+            service: {
+                select: {
+                    title: true,
+                    basePrice: true,
                 },
-                service: {
-                    select: {
-                        title: true,
-                        basePrice: true,
-                    },
-                },
-                provider: {
-                    include: {
-                        user: {
-                            select: {
-                                name: true,
-                                email: true,
-                            },
+            },
+            provider: {
+                include: {
+                    user: {
+                        select: {
+                            name: true,
+                            email: true,
                         },
                     },
                 },
             },
-        });
-        // If loyalty points were redeemed, deduct from wallet and record transaction
-        if (loyaltyPointsToRedeem > 0 && walletId) {
-            // Deduct points from wallet
-            yield tx.loyaltyWallet.update({
-                where: { id: walletId },
-                data: {
-                    pointsBalance: { decrement: loyaltyPointsToRedeem },
-                },
-            });
-            // Create REDEEM loyalty transaction
-            yield tx.loyaltyTransaction.create({
-                data: {
-                    walletId: walletId,
-                    bookingId: newBooking.id,
-                    points: -loyaltyPointsToRedeem, // Negative for redemption
-                    type: 'REDEEM',
-                },
-            });
-        }
-        return newBooking;
-    }));
+        },
+    });
     return booking;
 });
 exports.createBooking = createBooking;
 /**
  * Apply or update loyalty points on an existing unpaid booking
  * Called from the booking confirmation page before payment
+ * NEW FLOW: Can only be applied when booking is APPROVED by provider
  */
 const applyLoyaltyToBooking = (bookingId, consumerId, loyaltyPointsToRedeem) => __awaiter(void 0, void 0, void 0, function* () {
     // Validate input
@@ -179,8 +157,9 @@ const applyLoyaltyToBooking = (bookingId, consumerId, loyaltyPointsToRedeem) => 
     if (booking.paymentStatus === 'PAID') {
         throw new Error('Cannot modify loyalty points on a paid booking');
     }
-    // If user previously applied points, we need to restore them first
-    const previousPointsUsed = booking.loyaltyPointsUsed || 0;
+    if (booking.paymentStatus !== 'PENDING') {
+        throw new Error('Cannot apply loyalty points. Booking must be approved by provider first.');
+    }
     // Calculate new discount: 10 points = ₹1
     const loyaltyDiscountAmount = loyaltyPointsToRedeem > 0
         ? Math.round((loyaltyPointsToRedeem / 10) * 100) / 100
@@ -198,57 +177,23 @@ const applyLoyaltyToBooking = (bookingId, consumerId, loyaltyPointsToRedeem) => 
     if (loyaltyPointsToRedeem > 0 && !wallet) {
         throw new Error('Loyalty wallet not found');
     }
-    // Calculate effective balance: current balance + previously used points (being restored)
-    const effectiveBalance = ((wallet === null || wallet === void 0 ? void 0 : wallet.pointsBalance) || 0) + previousPointsUsed;
-    if (loyaltyPointsToRedeem > effectiveBalance) {
-        throw new Error(`Insufficient points. Available: ${effectiveBalance}, requested: ${loyaltyPointsToRedeem}.`);
+    // Check if user has enough points (no deduction yet, just validation)
+    if (loyaltyPointsToRedeem > ((wallet === null || wallet === void 0 ? void 0 : wallet.pointsBalance) || 0)) {
+        throw new Error(`Insufficient points. Available: ${(wallet === null || wallet === void 0 ? void 0 : wallet.pointsBalance) || 0}, requested: ${loyaltyPointsToRedeem}.`);
     }
-    // Perform atomic update
-    const updatedBooking = yield prisma_1.default.$transaction((tx) => __awaiter(void 0, void 0, void 0, function* () {
-        // 1. If there was a previous REDEEM transaction, delete it and restore points
-        if (previousPointsUsed > 0 && wallet) {
-            const existingRedeem = yield tx.loyaltyTransaction.findFirst({
-                where: { bookingId, type: 'REDEEM' },
-            });
-            if (existingRedeem) {
-                yield tx.loyaltyTransaction.delete({ where: { id: existingRedeem.id } });
-            }
-            // Restore previous points
-            yield tx.loyaltyWallet.update({
-                where: { id: wallet.id },
-                data: { pointsBalance: { increment: previousPointsUsed } },
-            });
-        }
-        // 2. Update booking with new values
-        const updated = yield tx.booking.update({
-            where: { id: bookingId },
-            data: {
-                loyaltyPointsUsed: loyaltyPointsToRedeem,
-                loyaltyDiscountAmount,
-                finalPayableAmount,
-            },
-            include: {
-                service: { select: { title: true, basePrice: true } },
-                provider: { include: { user: { select: { name: true } } } },
-            },
-        });
-        // 3. If new points to redeem, deduct and create transaction
-        if (loyaltyPointsToRedeem > 0 && wallet) {
-            yield tx.loyaltyWallet.update({
-                where: { id: wallet.id },
-                data: { pointsBalance: { decrement: loyaltyPointsToRedeem } },
-            });
-            yield tx.loyaltyTransaction.create({
-                data: {
-                    walletId: wallet.id,
-                    bookingId,
-                    points: -loyaltyPointsToRedeem,
-                    type: 'REDEEM',
-                },
-            });
-        }
-        return updated;
-    }));
+    // Update booking with new loyalty values (points will be deducted at payment time)
+    const updatedBooking = yield prisma_1.default.booking.update({
+        where: { id: bookingId },
+        data: {
+            loyaltyPointsUsed: loyaltyPointsToRedeem,
+            loyaltyDiscountAmount,
+            finalPayableAmount,
+        },
+        include: {
+            service: { select: { title: true, basePrice: true } },
+            provider: { include: { user: { select: { name: true } } } },
+        },
+    });
     return updatedBooking;
 });
 exports.applyLoyaltyToBooking = applyLoyaltyToBooking;
@@ -275,7 +220,7 @@ const getBusySlots = (serviceId, date) => __awaiter(void 0, void 0, void 0, func
                 lte: endOfDay,
             },
             status: {
-                in: ['PENDING', 'ACCEPTED', 'IN_PROGRESS'],
+                in: ['PENDING', 'APPROVED', 'ACCEPTED', 'IN_PROGRESS'],
             },
         },
         select: {
@@ -452,7 +397,7 @@ const cancelBooking = (bookingId, consumerId, reason) => __awaiter(void 0, void 
     if (booking.consumerId !== consumerId) {
         throw new Error('Unauthorized: This booking does not belong to you');
     }
-    if (!['PENDING', 'ACCEPTED'].includes(booking.status)) {
+    if (!['PENDING', 'APPROVED', 'ACCEPTED'].includes(booking.status)) {
         throw new Error(`Cannot cancel booking with status: ${booking.status}`);
     }
     // Update booking status
@@ -486,6 +431,7 @@ const cancelBooking = (bookingId, consumerId, reason) => __awaiter(void 0, void 
 exports.cancelBooking = cancelBooking;
 /**
  * Accept a booking request (Provider action)
+ * NEW FLOW: Updates status to APPROVED and paymentStatus to APPROVED
  */
 const acceptBookingRequest = (bookingId, providerId) => __awaiter(void 0, void 0, void 0, function* () {
     // Find booking and verify it belongs to this provider
@@ -531,7 +477,7 @@ const acceptBookingRequest = (bookingId, providerId) => __awaiter(void 0, void 0
             scheduledDate: booking.scheduledDate,
             scheduledTime: booking.scheduledTime,
             status: {
-                in: ['ACCEPTED', 'IN_PROGRESS'],
+                in: ['APPROVED', 'ACCEPTED', 'IN_PROGRESS'],
             },
             NOT: {
                 id: bookingId,
@@ -541,11 +487,12 @@ const acceptBookingRequest = (bookingId, providerId) => __awaiter(void 0, void 0
     if (existingBooking) {
         throw new Error('You already have another booking confirmed for this time slot. Please reject this request.');
     }
-    // Update booking status to ACCEPTED
+    // Update booking status to APPROVED and paymentStatus to PENDING
     const updatedBooking = yield prisma_1.default.booking.update({
         where: { id: bookingId },
         data: {
-            status: 'ACCEPTED',
+            status: 'APPROVED',
+            paymentStatus: 'PENDING',
         },
         include: {
             consumer: {
@@ -572,28 +519,92 @@ const acceptBookingRequest = (bookingId, providerId) => __awaiter(void 0, void 0
     });
     // Send email notification to consumer
     try {
+        const paymentUrl = `${process.env.FRONTEND_URL || 'http://localhost:5173'}/consumer/bookings/${bookingId}`;
         yield (0, email_util_1.sendEmail)({
             to: updatedBooking.consumer.email,
-            subject: 'Booking Accepted - Urban Rozgar',
+            subject: 'Booking Accepted - Payment Required - Urban Rozgar',
             html: `
-        <h1>Your Booking Has Been Accepted!</h1>
-        <p>Hi ${updatedBooking.consumer.name},</p>
-        <p>Great news! ${updatedBooking.provider.user.name} has accepted your booking request for <strong>${updatedBooking.service.title}</strong>.</p>
-        <p><strong>Scheduled Date:</strong> ${new Date(updatedBooking.scheduledDate).toLocaleDateString()}</p>
-        <p><strong>Scheduled Time:</strong> ${updatedBooking.scheduledTime}</p>
-        <p>You can view your booking details in your dashboard.</p>
-        <p>Thank you for using Urban Rozgar!</p>
+        <!DOCTYPE html>
+        <html>
+        <head>
+          <style>
+            body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; }
+            .container { max-width: 600px; margin: 0 auto; padding: 20px; }
+            .header { background: linear-gradient(135deg, #FF6A3D 0%, #FF8A5D 100%); color: white; padding: 30px; text-align: center; border-radius: 10px 10px 0 0; }
+            .content { background: #f9f9f9; padding: 30px; border-radius: 0 0 10px 10px; }
+            .booking-details { background: white; padding: 20px; border-radius: 8px; margin: 20px 0; border-left: 4px solid #2EE6A6; }
+            .detail-row { display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid #eee; }
+            .detail-label { font-weight: bold; color: #666; }
+            .detail-value { color: #333; }
+            .pay-button { display: inline-block; background: #2EE6A6; color: #0E0F12; padding: 15px 40px; text-decoration: none; border-radius: 8px; font-weight: bold; margin: 20px 0; text-align: center; }
+            .pay-button:hover { background: #26D399; }
+            .footer { text-align: center; color: #666; font-size: 12px; margin-top: 20px; }
+            .amount { font-size: 24px; color: #FF6A3D; font-weight: bold; }
+          </style>
+        </head>
+        <body>
+          <div class="container">
+            <div class="header">
+              <h1>🎉 Booking Accepted!</h1>
+            </div>
+            <div class="content">
+              <p>Hi ${updatedBooking.consumer.name},</p>
+              <p>Great news! <strong>${updatedBooking.provider.user.name}</strong> has accepted your booking request for <strong>${updatedBooking.service.title}</strong>.</p>
+              
+              <div class="booking-details">
+                <h3 style="margin-top: 0; color: #FF6A3D;">Booking Details</h3>
+                <div class="detail-row">
+                  <span class="detail-label">Service:</span>
+                  <span class="detail-value">${updatedBooking.service.title}</span>
+                </div>
+                <div class="detail-row">
+                  <span class="detail-label">Provider:</span>
+                  <span class="detail-value">${updatedBooking.provider.user.name}</span>
+                </div>
+                <div class="detail-row">
+                  <span class="detail-label">Scheduled Date:</span>
+                  <span class="detail-value">${new Date(updatedBooking.scheduledDate).toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</span>
+                </div>
+                <div class="detail-row">
+                  <span class="detail-label">Scheduled Time:</span>
+                  <span class="detail-value">${updatedBooking.scheduledTime}</span>
+                </div>
+                <div class="detail-row" style="border-bottom: none;">
+                  <span class="detail-label">Amount:</span>
+                  <span class="amount">₹${updatedBooking.totalAmount.toLocaleString('en-IN')}</span>
+                </div>
+              </div>
+
+              <p style="background: #FFF3E0; padding: 15px; border-radius: 8px; border-left: 4px solid #FF6A3D;">
+                <strong>⚠️ Action Required:</strong> Please complete the payment to confirm your booking.
+              </p>
+
+              <div style="text-align: center; margin: 30px 0;">
+                <a href="${paymentUrl}" class="pay-button">
+                  💳 PAY NOW
+                </a>
+              </div>
+
+              <p>Thank you for choosing Urban Rozgar!</p>
+            </div>
+            <div class="footer">
+              <p>© ${new Date().getFullYear()} Urban Rozgar. All rights reserved.</p>
+            </div>
+          </div>
+        </body>
+        </html>
       `,
         });
     }
     catch (error) {
-        console.error('Failed to send booking acceptance email:', error);
+        console.error('Failed to send booking approval email:', error);
     }
     return updatedBooking;
 });
 exports.acceptBookingRequest = acceptBookingRequest;
 /**
  * Reject a booking request (Provider action)
+ * NEW FLOW: Updates status to CANCELLED and paymentStatus to CANCELLED
  */
 const rejectBookingRequest = (bookingId, providerId, reason) => __awaiter(void 0, void 0, void 0, function* () {
     // Find booking and verify it belongs to this provider
@@ -632,11 +643,12 @@ const rejectBookingRequest = (bookingId, providerId, reason) => __awaiter(void 0
     if (booking.status !== 'PENDING') {
         throw new Error(`Cannot reject booking with status: ${booking.status}`);
     }
-    // Update booking status to REJECTED
+    // Update booking status to CANCELLED and paymentStatus to CANCELLED
     const updatedBooking = yield prisma_1.default.booking.update({
         where: { id: bookingId },
         data: {
-            status: 'REJECTED',
+            status: 'CANCELLED',
+            paymentStatus: 'CANCELLED',
             cancellationReason: reason,
         },
         include: {
@@ -691,7 +703,7 @@ const getUpcomingBookings = (userId, limit) => __awaiter(void 0, void 0, void 0,
         where: {
             consumerId: userId,
             status: {
-                in: ['PENDING', 'ACCEPTED', 'IN_PROGRESS'],
+                in: ['PENDING', 'APPROVED', 'ACCEPTED', 'IN_PROGRESS', 'CANCELLED'],
             },
             scheduledDate: {
                 gte: new Date(),
@@ -723,6 +735,192 @@ const getUpcomingBookings = (userId, limit) => __awaiter(void 0, void 0, void 0,
     return bookings;
 });
 exports.getUpcomingBookings = getUpcomingBookings;
+/**
+ * Cancel booking by provider (Provider action)
+ * Provider can cancel ACCEPTED bookings
+ */
+const cancelBookingByProvider = (bookingId, providerId, reason) => __awaiter(void 0, void 0, void 0, function* () {
+    const booking = yield prisma_1.default.booking.findUnique({
+        where: { id: bookingId },
+        include: {
+            consumer: {
+                select: {
+                    id: true,
+                    name: true,
+                    email: true,
+                },
+            },
+            service: {
+                select: {
+                    title: true,
+                },
+            },
+            provider: {
+                select: {
+                    id: true,
+                    user: {
+                        select: {
+                            name: true,
+                        },
+                    },
+                },
+            },
+            loyaltyTransaction: true,
+        },
+    });
+    if (!booking) {
+        throw new Error('Booking not found');
+    }
+    if (booking.provider.id !== providerId) {
+        throw new Error('You are not authorized to cancel this booking');
+    }
+    if (booking.status !== 'ACCEPTED') {
+        throw new Error(`Cannot cancel booking with status: ${booking.status}. Only ACCEPTED bookings can be cancelled.`);
+    }
+    // Update booking status to CANCELLED and paymentStatus to CANCELLED
+    // Also handle loyalty points deduction if points were earned
+    const updatedBooking = yield prisma_1.default.$transaction((tx) => __awaiter(void 0, void 0, void 0, function* () {
+        // Update booking status
+        const updated = yield tx.booking.update({
+            where: { id: bookingId },
+            data: {
+                status: 'CANCELLED',
+                paymentStatus: 'CANCELLED',
+                cancellationReason: reason,
+            },
+            include: {
+                consumer: {
+                    select: {
+                        id: true,
+                        name: true,
+                        email: true,
+                    },
+                },
+                service: {
+                    select: {
+                        title: true,
+                    },
+                },
+                provider: {
+                    include: {
+                        user: {
+                            select: {
+                                name: true,
+                            },
+                        },
+                    },
+                },
+            },
+        });
+        // Deduct loyalty points if they were earned from this booking
+        // Check if there's an EARN transaction for this booking
+        const earnTransaction = booking.loyaltyTransaction;
+        if (earnTransaction && earnTransaction.type === 'EARN' && earnTransaction.points > 0) {
+            // Get consumer's loyalty wallet
+            const wallet = yield tx.loyaltyWallet.findUnique({
+                where: { consumerId: booking.consumer.id },
+            });
+            if (wallet) {
+                // Deduct points from wallet (can go negative)
+                yield tx.loyaltyWallet.update({
+                    where: { id: wallet.id },
+                    data: {
+                        pointsBalance: {
+                            decrement: earnTransaction.points,
+                        },
+                    },
+                });
+                // Create a REGAIN transaction to record the deduction
+                yield tx.loyaltyTransaction.create({
+                    data: {
+                        walletId: wallet.id,
+                        bookingId: null, // Set to null since booking already has EARN transaction
+                        points: -earnTransaction.points, // Negative to indicate deduction
+                        type: 'REGAIN',
+                    },
+                });
+            }
+        }
+        return updated;
+    }));
+    // Send email notification to consumer
+    try {
+        yield (0, email_util_1.sendEmail)({
+            to: updatedBooking.consumer.email,
+            subject: 'Booking Cancelled by Provider - Urban Rozgar',
+            html: `
+        <!DOCTYPE html>
+        <html>
+        <head>
+          <style>
+            body { font-family: Arial, sans-serif; line-height: 1.6; color: #333; }
+            .container { max-width: 600px; margin: 0 auto; padding: 20px; }
+            .header { background: linear-gradient(135deg, #FF6A3D 0%, #FF8A5D 100%); color: white; padding: 30px; text-align: center; border-radius: 10px 10px 0 0; }
+            .content { background: #f9f9f9; padding: 30px; border-radius: 0 0 10px 10px; }
+            .booking-details { background: white; padding: 20px; border-radius: 8px; margin: 20px 0; border-left: 4px solid #FF6A3D; }
+            .detail-row { display: flex; justify-content: space-between; padding: 10px 0; border-bottom: 1px solid #eee; }
+            .detail-label { font-weight: bold; color: #666; }
+            .detail-value { color: #333; }
+            .footer { text-align: center; color: #666; font-size: 12px; margin-top: 20px; }
+            .alert-box { background: #FFF3E0; padding: 15px; border-radius: 8px; border-left: 4px solid #FF6A3D; margin: 20px 0; }
+          </style>
+        </head>
+        <body>
+          <div class="container">
+            <div class="header">
+              <h1>Booking Cancelled</h1>
+            </div>
+            <div class="content">
+              <p>Hi ${updatedBooking.consumer.name},</p>
+              <p>We regret to inform you that <strong>${updatedBooking.provider.user.name}</strong> has cancelled your booking for <strong>${updatedBooking.service.title}</strong>.</p>
+              
+              <div class="booking-details">
+                <h3 style="margin-top: 0; color: #FF6A3D;">Booking Details</h3>
+                <div class="detail-row">
+                  <span class="detail-label">Service:</span>
+                  <span class="detail-value">${updatedBooking.service.title}</span>
+                </div>
+                <div class="detail-row">
+                  <span class="detail-label">Provider:</span>
+                  <span class="detail-value">${updatedBooking.provider.user.name}</span>
+                </div>
+                <div class="detail-row">
+                  <span class="detail-label">Scheduled Date:</span>
+                  <span class="detail-value">${new Date(updatedBooking.scheduledDate).toLocaleDateString('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}</span>
+                </div>
+                <div class="detail-row">
+                  <span class="detail-label">Scheduled Time:</span>
+                  <span class="detail-value">${updatedBooking.scheduledTime}</span>
+                </div>
+                <div class="detail-row" style="border-bottom: none;">
+                  <span class="detail-label">Cancellation Reason:</span>
+                  <span class="detail-value">${reason}</span>
+                </div>
+              </div>
+
+              <div class="alert-box">
+                <strong>💰 Refund Information:</strong> If you have already made a payment, a full refund will be processed to your original payment method within 5-7 business days.
+              </div>
+
+              <p>We apologize for any inconvenience caused. You can browse other providers offering similar services on Urban Rozgar.</p>
+              
+              <p>Thank you for your understanding.</p>
+            </div>
+            <div class="footer">
+              <p>© ${new Date().getFullYear()} Urban Rozgar. All rights reserved.</p>
+            </div>
+          </div>
+        </body>
+        </html>
+      `,
+        });
+    }
+    catch (error) {
+        console.error('Failed to send booking cancellation email:', error);
+    }
+    return updatedBooking;
+});
+exports.cancelBookingByProvider = cancelBookingByProvider;
 /**
  * Get recent completed bookings for a consumer
  */

@@ -5,6 +5,7 @@ export declare const getAllCategories: () => Promise<({
 } & {
     name: string;
     id: number;
+    isActive: boolean;
     createdAt: Date;
     slug: string;
     icon: string | null;
@@ -58,6 +59,7 @@ export declare const getCategoryById: (categoryId: number) => Promise<{
 } & {
     name: string;
     id: number;
+    isActive: boolean;
     createdAt: Date;
     slug: string;
     icon: string | null;
@@ -69,6 +71,7 @@ export declare const createCategory: (data: {
 }) => Promise<{
     name: string;
     id: number;
+    isActive: boolean;
     createdAt: Date;
     slug: string;
     icon: string | null;
@@ -78,5 +81,8 @@ export declare const getCategoryQuestions: (categorySlug: string) => Promise<{
     categorySlug: string;
     categoryName: string;
     questions: any;
+}>;
+export declare const deleteCategory: (categoryId: number) => Promise<{
+    message: string;
 }>;
 //# sourceMappingURL=category.services.d.ts.map

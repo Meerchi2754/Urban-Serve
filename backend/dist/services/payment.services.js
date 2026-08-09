@@ -50,6 +50,10 @@ class PaymentService {
                 if (booking.paymentStatus === client_1.PaymentStatus.PAID) {
                     throw new Error('Booking already paid');
                 }
+                // Check if provider has approved the booking
+                if (booking.paymentStatus !== client_1.PaymentStatus.PENDING) {
+                    throw new Error('Payment not allowed. Provider must approve the booking first.');
+                }
                 // Use finalPayableAmount (after loyalty discount) for Razorpay charge
                 // Fall back to totalAmount for backward compatibility with existing bookings
                 const chargeableAmount = (_a = booking.finalPayableAmount) !== null && _a !== void 0 ? _a : booking.totalAmount;
@@ -126,17 +130,41 @@ class PaymentService {
             if (booking.consumerId !== userId) {
                 throw new Error('Unauthorized: This booking does not belong to you');
             }
-            // Update booking with payment details
+            // Update booking with payment details and deduct loyalty points
             const updatedBooking = yield prisma_1.default.$transaction((tx) => __awaiter(this, void 0, void 0, function* () {
-                // Update booking status
+                // Update booking status to ACCEPTED (payment confirmed after provider approval)
                 const updated = yield tx.booking.update({
                     where: { id: booking.id },
                     data: {
                         paymentStatus: client_1.PaymentStatus.PAID,
                         paymentId: razorpayPaymentId,
-                        status: client_1.BookingStatus.PENDING, // Pending provider acceptance
+                        status: client_1.BookingStatus.ACCEPTED, // Now confirmed after payment
                     },
                 });
+                // Deduct loyalty points if they were used (deduction happens at payment time)
+                if (booking.loyaltyPointsUsed > 0) {
+                    const wallet = yield tx.loyaltyWallet.findUnique({
+                        where: { consumerId: booking.consumerId },
+                    });
+                    if (wallet) {
+                        // Deduct points from wallet
+                        yield tx.loyaltyWallet.update({
+                            where: { id: wallet.id },
+                            data: {
+                                pointsBalance: { decrement: booking.loyaltyPointsUsed },
+                            },
+                        });
+                        // Create REDEEM loyalty transaction
+                        yield tx.loyaltyTransaction.create({
+                            data: {
+                                walletId: wallet.id,
+                                bookingId: booking.id,
+                                points: -booking.loyaltyPointsUsed, // Negative for redemption
+                                type: 'REDEEM',
+                            },
+                        });
+                    }
+                }
                 // Award loyalty points based on totalAmount (original price, not discounted)
                 // Points are always earned regardless of whether points were redeemed
                 // Calculate points: 1 point per ₹10 spent (based on original totalAmount)
