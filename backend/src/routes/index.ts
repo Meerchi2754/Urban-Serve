@@ -1,4 +1,4 @@
-import { Router } from 'express';
+import { Router, Request, Response } from 'express';
 import authRoutes from './auth.routes';
 import serviceRoutes from './service.routes';
 import categoryRoutes from './category.routes';
@@ -37,7 +37,7 @@ router.use('/v1/earnings', earningsRoutes);
 router.use('/v1/subadmin', subadminRoutes);
 
 // Health check endpoint
-router.get('/health', (req, res) => {
+router.get('/health', (req: Request, res: Response) => {
   res.status(200).json({
     success: true,
     message: 'Urban Rozgar API is running',
