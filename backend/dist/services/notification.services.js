@@ -21,7 +21,7 @@ const socket_util_1 = require("../utils/socket.util");
 const createNotification = (data) => __awaiter(void 0, void 0, void 0, function* () {
     const notification = yield prisma_1.default.notification.create({
         data: {
-            user_id: data.userId,
+            userId: data.userId,
             message: data.message,
             type: data.type || 'info',
         },
@@ -31,8 +31,8 @@ const createNotification = (data) => __awaiter(void 0, void 0, void 0, function*
         id: notification.id,
         message: notification.message,
         type: notification.type,
-        isRead: notification.is_read,
-        createdAt: notification.created_at,
+        isRead: notification.isRead,
+        createdAt: notification.createdAt,
     });
     return notification;
 });
@@ -42,8 +42,8 @@ exports.createNotification = createNotification;
  */
 const getUserNotifications = (userId) => __awaiter(void 0, void 0, void 0, function* () {
     return prisma_1.default.notification.findMany({
-        where: { user_id: userId },
-        orderBy: { created_at: 'desc' },
+        where: { userId: userId },
+        orderBy: { createdAt: 'desc' },
         take: 50,
     });
 });
@@ -53,8 +53,8 @@ exports.getUserNotifications = getUserNotifications;
  */
 const markNotificationRead = (notificationId, userId) => __awaiter(void 0, void 0, void 0, function* () {
     return prisma_1.default.notification.updateMany({
-        where: { id: notificationId, user_id: userId },
-        data: { is_read: true },
+        where: { id: notificationId, userId: userId },
+        data: { isRead: true },
     });
 });
 exports.markNotificationRead = markNotificationRead;
@@ -63,8 +63,8 @@ exports.markNotificationRead = markNotificationRead;
  */
 const markAllNotificationsRead = (userId) => __awaiter(void 0, void 0, void 0, function* () {
     return prisma_1.default.notification.updateMany({
-        where: { user_id: userId, is_read: false },
-        data: { is_read: true },
+        where: { userId: userId, isRead: false },
+        data: { isRead: true },
     });
 });
 exports.markAllNotificationsRead = markAllNotificationsRead;
@@ -73,7 +73,7 @@ exports.markAllNotificationsRead = markAllNotificationsRead;
  */
 const getUnreadCount = (userId) => __awaiter(void 0, void 0, void 0, function* () {
     return prisma_1.default.notification.count({
-        where: { user_id: userId, is_read: false },
+        where: { userId: userId, isRead: false },
     });
 });
 exports.getUnreadCount = getUnreadCount;
