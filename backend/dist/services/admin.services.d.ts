@@ -114,6 +114,7 @@ export declare const getProviderDetails: (providerId: number) => Promise<{
         category: {
             name: string;
             id: number;
+            isActive: boolean;
             createdAt: Date;
             slug: string;
             icon: string | null;
@@ -372,6 +373,7 @@ export declare const getAllServices: (filters: ServiceFilters) => Promise<{
         category: {
             name: string;
             id: number;
+            isActive: boolean;
             createdAt: Date;
             slug: string;
             icon: string | null;
@@ -458,6 +460,7 @@ export declare const getAllBookings: (filters: BookingFilters) => Promise<{
             category: {
                 name: string;
                 id: number;
+                isActive: boolean;
                 createdAt: Date;
                 slug: string;
                 icon: string | null;

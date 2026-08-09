@@ -47,6 +47,7 @@ export declare const createService: (providerId: number, data: CreateServiceInpu
     category: {
         name: string;
         id: number;
+        isActive: boolean;
         createdAt: Date;
         slug: string;
         icon: string | null;
@@ -107,6 +108,7 @@ export declare const getServices: (filters?: {
     category: {
         name: string;
         id: number;
+        isActive: boolean;
         createdAt: Date;
         slug: string;
         icon: string | null;
@@ -164,6 +166,7 @@ export declare const getServiceById: (serviceId: number) => Promise<{
     category: {
         name: string;
         id: number;
+        isActive: boolean;
         createdAt: Date;
         slug: string;
         icon: string | null;
@@ -219,6 +222,7 @@ export declare const updateService: (serviceId: number, providerId: number, data
     category: {
         name: string;
         id: number;
+        isActive: boolean;
         createdAt: Date;
         slug: string;
         icon: string | null;
@@ -284,6 +288,7 @@ export declare const approveService: (serviceId: number, adminId: number) => Pro
     category: {
         name: string;
         id: number;
+        isActive: boolean;
         createdAt: Date;
         slug: string;
         icon: string | null;

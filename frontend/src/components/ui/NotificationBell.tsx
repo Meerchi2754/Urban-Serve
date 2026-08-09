@@ -1,8 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Bell } from 'lucide-react';
-import { notificationService, Notification } from '../../services/notification.service';
+import { notificationService, type Notification } from '../../services/notification.service';
 import { getSocket } from '../../services/socket.service';
-import { LiveNotification } from '../../hooks/useNotifications';
+import type { LiveNotification } from '../../hooks/useNotifications';
 
 const NotificationBell: React.FC = () => {
   const [notifications, setNotifications] = useState<Notification[]>([]);

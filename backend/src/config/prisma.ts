@@ -5,6 +5,7 @@ import { PrismaPg } from '@prisma/adapter-pg';
 // Create pg Pool
 const pool = new Pool({
   connectionString: process.env.DATABASE_URL,
+  ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : false,
 });
 
 // Pass pool to adapter

@@ -159,7 +159,7 @@ const createQualityAudit = (data) => __awaiter(void 0, void 0, void 0, function*
     try {
         yield (0, email_util_1.sendEmail)({
             to: booking.provider.user.email,
-            subject: 'Quality Audit Received - Urban Rozgar',
+            subject: 'Quality Audit Received - UrbanRozgar',
             html: `
         <h1>Quality Audit Received</h1>
         <p>Hi ${booking.provider.user.name},</p>
@@ -169,7 +169,7 @@ const createQualityAudit = (data) => __awaiter(void 0, void 0, void 0, function*
         <p><strong>Overall Rating:</strong> ${data.overallRating}/5</p>
         ${data.review ? `<p><strong>Review:</strong> ${data.review}</p>` : ''}
         <p>You can view the full audit details in your dashboard.</p>
-        <p>Thank you for using Urban Rozgar!</p>
+        <p>Thank you for using UrbanRozgar!</p>
       `,
         });
     }

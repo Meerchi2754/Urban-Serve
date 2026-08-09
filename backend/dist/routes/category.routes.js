@@ -41,7 +41,8 @@ const router = (0, express_1.Router)();
 router.get('/', categoryController.getAllCategories);
 router.get('/:id', categoryController.getCategoryById);
 router.get('/:slug/questions', categoryController.getCategoryQuestions);
-// Protected routes - Sub-admin only
+// Protected routes - Sub-admin and Admin only
 router.post('/', middleware_1.protect, categoryController.createCategory);
+router.delete('/:id', middleware_1.protect, (0, middleware_1.authorize)('SUB_ADMIN', 'ADMIN'), categoryController.deleteCategory);
 exports.default = router;
 //# sourceMappingURL=category.routes.js.map

@@ -24,5 +24,6 @@ router.post('/:id/accept', middleware_1.protect, booking_controller_1.acceptBook
 router.post('/:id/reject', middleware_1.protect, booking_controller_1.rejectBooking);
 router.post('/:id/start', middleware_1.protect, booking_controller_1.startBooking);
 router.post('/:id/complete', middleware_1.protect, booking_controller_1.completeBooking);
+router.post('/:id/provider-cancel', middleware_1.protect, booking_controller_1.cancelBookingByProvider);
 exports.default = router;
 //# sourceMappingURL=booking.routes.js.map

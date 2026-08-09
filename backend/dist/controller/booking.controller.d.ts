@@ -67,6 +67,12 @@ export declare const startBooking: (req: AuthRequest, res: Response) => Promise<
  */
 export declare const completeBooking: (req: AuthRequest, res: Response) => Promise<void>;
 /**
+ * Cancel booking by provider
+ * POST /api/v1/bookings/:id/provider-cancel
+ * @access Private (PROVIDER only)
+ */
+export declare const cancelBookingByProvider: (req: AuthRequest, res: Response) => Promise<void>;
+/**
  * Get provider schedule calendar data
  * GET /api/v1/bookings/provider/schedule
  * @access Private (PROVIDER only)

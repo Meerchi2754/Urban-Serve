@@ -7,7 +7,7 @@ interface UseAutoRefreshOptions {
 }
 
 export const useAutoRefresh = ({ interval, enabled = true, onRefresh }: UseAutoRefreshOptions) => {
-  const intervalRef = useRef<NodeJS.Timeout | null>(null);
+  const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
   useEffect(() => {
     if (!enabled) {

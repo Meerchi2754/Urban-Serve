@@ -81,7 +81,7 @@ export declare const getDisputes: (req: AuthRequest, res: Response) => Promise<v
 /**
  * Resolve dispute
  * POST /api/v1/admin/disputes/:id/resolve
- * @access Private (ADMIN)
+ * @access Private (ADMIN, SUB_ADMIN)
  */
 export declare const resolveDisputeController: (req: AuthRequest, res: Response) => Promise<void>;
 /**

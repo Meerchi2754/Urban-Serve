@@ -12,7 +12,7 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
     return (mod && mod.__esModule) ? mod : { "default": mod };
 };
 Object.defineProperty(exports, "__esModule", { value: true });
-exports.getCategoryQuestions = exports.createCategory = exports.getCategoryById = exports.getAllCategories = void 0;
+exports.deleteCategory = exports.getCategoryQuestions = exports.createCategory = exports.getCategoryById = exports.getAllCategories = void 0;
 const prisma_1 = __importDefault(require("../config/prisma"));
 const getAllCategories = () => __awaiter(void 0, void 0, void 0, function* () {
     const categories = yield prisma_1.default.category.findMany({
@@ -144,4 +144,30 @@ const getCategoryQuestions = (categorySlug) => __awaiter(void 0, void 0, void 0,
     };
 });
 exports.getCategoryQuestions = getCategoryQuestions;
+const deleteCategory = (categoryId) => __awaiter(void 0, void 0, void 0, function* () {
+    // Check if category exists
+    const category = yield prisma_1.default.category.findUnique({
+        where: { id: categoryId },
+        include: {
+            _count: {
+                select: {
+                    services: true,
+                },
+            },
+        },
+    });
+    if (!category) {
+        throw new Error('Category not found');
+    }
+    // Check if category has services
+    if (category._count.services > 0) {
+        throw new Error(`Cannot delete category with ${category._count.services} associated service(s)`);
+    }
+    // Delete category (cascade will handle related questions and options)
+    yield prisma_1.default.category.delete({
+        where: { id: categoryId },
+    });
+    return { message: 'Category deleted successfully' };
+});
+exports.deleteCategory = deleteCategory;
 //# sourceMappingURL=category.services.js.map
